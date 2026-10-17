@@ -116,6 +116,48 @@ Item {
   // sockets are open to all users on Omarchy. Set pingHost to "" to switch
   // the probe off entirely.
   readonly property string pingHost: String(setting("pingHost", "1.1.1.1")).trim()
+  // "auto" probes the gateway of the tunneled network, so each profile is
+  // measured on its own routes: the profile's DNS server when it sits inside
+  // an allowed prefix, else the first address of the first allowed IPv4
+  // prefix (10.20.30.0/24 -> 10.20.30.1), else a single allowed host.
+  // Any other pingHost value is used as given, for every tunnel.
+  readonly property string pingTarget: {
+    if (pingHost !== "auto") return pingHost
+    var toInt = function(a) {
+      var m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(a)
+      if (!m) return null
+      return ((+m[1] * 256 + +m[2]) * 256 + +m[3]) * 256 + +m[4]
+    }
+    var toStr = function(n) {
+      return [Math.floor(n / 16777216) % 256, Math.floor(n / 65536) % 256,
+        Math.floor(n / 256) % 256, n % 256].join(".")
+    }
+    var nets = []
+    var allowed = detail("allowed").split(/[\s,]+/)
+    for (var i = 0; i < allowed.length; i++) {
+      var parts = allowed[i].split("/")
+      var base = toInt(parts[0])
+      var len = parts.length > 1 ? parseInt(parts[1], 10) : 32
+      if (base === null || !isFinite(len) || len < 0 || len > 32) continue
+      var size = Math.pow(2, 32 - len)
+      nets.push({ start: Math.floor(base / size) * size, size: size, len: len })
+    }
+    var dns = detail("dns").split(/[\s,]+/)
+    for (var d = 0; d < dns.length; d++) {
+      var addr = toInt(dns[d])
+      if (addr === null) continue
+      for (var n = 0; n < nets.length; n++) {
+        if (addr >= nets[n].start && addr < nets[n].start + nets[n].size) return dns[d]
+      }
+    }
+    for (var g = 0; g < nets.length; g++) {
+      if (nets[g].len > 0 && nets[g].len <= 30) return toStr(nets[g].start + 1)
+    }
+    for (var h = 0; h < nets.length; h++) {
+      if (nets[h].len === 32) return toStr(nets[h].start)
+    }
+    return ""
+  }
   // Rate, not health, again: a lost packet is a lost packet, not a warning
   // about the tunnel. Samples are ms, or -1 for a timeout.
   property var pingSamples: []
@@ -230,7 +272,7 @@ Item {
   }
 
   function samplePing() {
-    if (pingProcess.running || pingHost === "" || primaryDevice === "") return
+    if (pingProcess.running || pingTarget === "" || primaryDevice === "") return
     // Tagged with the tunnel it was sent for: a probe takes up to two
     // seconds, and a switch or a closing panel inside that window clears the
     // samples — the reply must not land in the window that replaced them.
@@ -239,7 +281,7 @@ Item {
     // SO_BINDTODEVICE to an unprivileged ping; without either, the probe
     // would measure the physical link and call it the tunnel's latency.
     pingProcess.command = ["bash", "-c", pingScript, "wireguard",
-      primaryDevice, detail("ip").split("/")[0], pingHost]
+      primaryDevice, detail("ip").split("/")[0], pingTarget]
     pingProcess.running = true
   }
 
