@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 Panel {
@@ -32,15 +33,15 @@ Panel {
   // bring it back; an IPC edit never sets this and stays headless.
   property bool editHandedOff: false
 
-  readonly property color foreground: bar ? bar.foreground : Color.foreground
-  readonly property color urgent: bar ? bar.urgent : Color.urgent
+  readonly property color foreground: bar ? bar.foreground : Commons.Color.foreground
+  readonly property color urgent: bar ? bar.urgent : Commons.Color.urgent
   readonly property color dim: Qt.darker(foreground, 1.55)
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
   readonly property color iconColor: wireguard.active ? foreground : dim
   // Urgent trumps everything: a failed operation or an externally dropped
   // tunnel must be visible without opening the panel.
   readonly property color barIconColor: wireguard.lastError !== ""
-    ? (bar ? bar.urgent : Color.urgent)
+    ? (bar ? bar.urgent : Commons.Color.urgent)
     : (wireguard.active ? barForeground : Qt.darker(barForeground, 1.55))
   readonly property string toggleHint: wireguard.active
     ? "Disconnect"
@@ -920,7 +921,7 @@ Panel {
 
         Rectangle {
           anchors.fill: parent
-          color: Util.alpha(Color.background, 0.7)
+          color: Util.alpha(Commons.Color.background, 0.7)
 
           MouseArea { anchors.fill: parent; onClicked: root.pendingEdit = null }
 
@@ -930,8 +931,8 @@ Panel {
             height: editCard.contentTopInset + editCard.contentBottomInset
               + editMessage.implicitHeight + Style.space(20) + Style.space(34)
             anchors.centerIn: parent
-            color: Color.background
-            borderSpec: Border.flat(Color.accent, Style.normalBorderWidth)
+            color: Commons.Color.background
+            borderSpec: Border.flat(Commons.Color.accent, Style.normalBorderWidth)
             padding: Style.space(18)
             radius: Style.cornerRadius
 
@@ -977,16 +978,16 @@ Panel {
                     // those overflow this card's width.
                     width: (editButtonsRow.width - Style.space(10) * 2) / 3
                     height: Style.space(34)
-                    color: selected ? Util.alpha(Color.foreground, 0.08) : "transparent"
+                    color: selected ? Util.alpha(Commons.Color.foreground, 0.08) : "transparent"
                     borderSpec: Border.flat(selected
-                      ? Color.accent
+                      ? Commons.Color.accent
                       : Util.alpha(root.foreground, 0.38), Style.normalBorderWidth)
                     radius: 0
 
                     Text {
                       anchors.centerIn: parent
                       text: modelData.label
-                      color: selected ? Color.accent : root.foreground
+                      color: selected ? Commons.Color.accent : root.foreground
                       font.family: root.fontFamily
                       font.pixelSize: Style.font.caption
                     }
