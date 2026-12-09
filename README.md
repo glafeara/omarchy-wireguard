@@ -118,9 +118,14 @@ The **ping** is an ICMP probe bound to the tunnel device, so it measures the
 path the tunnel actually routes rather than your physical link — it is the
 one thing here that leaves your machine. It goes to `1.1.1.1` by default,
 every three seconds while the panel is open, ten samples to a window; set
-`pingHost` to something inside your tunnel, or to an empty string to switch
+`pingHost` to something inside your tunnel, to `auto` to probe the gateway of the
+tunneled network (the profile's DNS server if it lies inside an allowed prefix,
+else the first address of the first allowed IPv4 prefix, else a single allowed
+host; IPv4 only, and a gateway that drops ICMP shows as loss), or to an empty string to switch
 the probe off. A split tunnel that does not route the ping host shows `--`
-rather than a scary 100%. Unprivileged: Omarchy leaves ping sockets open to
+rather than a scary 100%: a fixed IPv4 host is only probed when one of the
+tunnel's allowed prefixes covers it (hostnames and IPv6 addresses are probed
+as given). Unprivileged: Omarchy leaves ping sockets open to
 all users, so nothing here needs `CAP_NET_RAW`.
 
 **Importing** asks for a name, because the interface is named after it and
@@ -195,7 +200,7 @@ they were.
 | Key | Default | Range |
 | --- | --- | --- |
 | `refreshIntervalSec` | `10` | 2–3600 |
-| `pingHost` | `1.1.1.1` | any host, or empty to disable the probe |
+| `pingHost` | `1.1.1.1` | `auto`, any fixed host, or empty to disable the probe |
 
 ```bash
 omarchy bar set glafeara.wireguard refreshIntervalSec 30
