@@ -116,16 +116,21 @@ Item {
   // sockets are open to all users on Omarchy. Set pingHost to "" to switch
   // the probe off entirely.
   readonly property string pingHost: String(setting("pingHost", "1.1.1.1")).trim()
+  // Where the probe goes for the tunnel the grid describes; "" means no
+  // probe, and the grid shows "--". Nothing is probed until the profile's
+  // details are in: the target depends on what the tunnel routes.
   // "auto" probes the gateway of the tunneled network, so each profile is
   // measured on its own routes: the profile's DNS server when it sits inside
   // an allowed prefix, else the first address of the first allowed IPv4
   // prefix (10.20.30.0/24 -> 10.20.30.1), else a single allowed host.
-  // Any other pingHost value is used as given, for every tunnel.
+  // A fixed IPv4 pingHost is probed only when an allowed prefix covers it:
+  // WireGuard drops whatever no peer allows, so a split tunnel would chart a
+  // healthy link as 100% loss. Hostnames and IPv6 addresses go as given.
   readonly property string pingTarget: {
-    if (pingHost !== "auto") return pingHost
+    if (pingHost === "" || !hasDetails) return ""
     var toInt = function(a) {
       var m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(a)
-      if (!m) return null
+      if (!m || +m[1] > 255 || +m[2] > 255 || +m[3] > 255 || +m[4] > 255) return null
       return ((+m[1] * 256 + +m[2]) * 256 + +m[3]) * 256 + +m[4]
     }
     var toStr = function(n) {
@@ -142,13 +147,20 @@ Item {
       var size = Math.pow(2, 32 - len)
       nets.push({ start: Math.floor(base / size) * size, size: size, len: len })
     }
+    var routed = function(addr) {
+      for (var n = 0; n < nets.length; n++) {
+        if (addr >= nets[n].start && addr < nets[n].start + nets[n].size) return true
+      }
+      return false
+    }
+    if (pingHost !== "auto") {
+      var fixed = toInt(pingHost)
+      return fixed === null || routed(fixed) ? pingHost : ""
+    }
     var dns = detail("dns").split(/[\s,]+/)
     for (var d = 0; d < dns.length; d++) {
       var addr = toInt(dns[d])
-      if (addr === null) continue
-      for (var n = 0; n < nets.length; n++) {
-        if (addr >= nets[n].start && addr < nets[n].start + nets[n].size) return dns[d]
-      }
+      if (addr !== null && routed(addr)) return dns[d]
     }
     for (var g = 0; g < nets.length; g++) {
       if (nets[g].len > 0 && nets[g].len <= 30) return toStr(nets[g].start + 1)
@@ -191,6 +203,11 @@ Item {
     pingSamples = []
     fetchDetails()
   }
+
+  // Samples belong to the host they were sent to. The target also moves
+  // without a switch: an edited pingHost, or details that change the
+  // tunnel's routes. A reply still in flight is dropped by onExited.
+  onPingTargetChanged: pingSamples = []
 
   onTrafficMonitoringChanged: {
     if (trafficMonitoring) fetchDetails()
@@ -277,6 +294,7 @@ Item {
     // seconds, and a switch or a closing panel inside that window clears the
     // samples — the reply must not land in the window that replaced them.
     _pingFor = primaryUuid
+    _pingTo = pingTarget
     // The tunnel address is the fallback binding for kernels that refuse
     // SO_BINDTODEVICE to an unprivileged ping; without either, the probe
     // would measure the physical link and call it the tunnel's latency.
@@ -987,9 +1005,11 @@ Item {
   property string _exportDest: ""
   // The UUID the running details query is about — the answer is filed under
   // it, so a query overtaken by a switch cannot label itself with the new
-  // tunnel's UUID. _pingFor does the same for the probe in flight.
+  // tunnel's UUID. _pingFor does the same for the probe in flight, and
+  // _pingTo keeps the host it went to.
   property string _detailsFor: ""
   property string _pingFor: ""
+  property string _pingTo: ""
   // uuid -> name of the profiles active at the previous status poll.
   property var _prevActive: ({})
   property string _notifyDropName: ""
@@ -1083,7 +1103,7 @@ Item {
   Timer {
     interval: 3000
     repeat: true
-    running: root.trafficMonitoring && root.primaryDevice !== "" && root.pingHost !== ""
+    running: root.trafficMonitoring && root.primaryDevice !== "" && root.pingTarget !== ""
     triggeredOnStart: true
     onTriggered: root.samplePing()
   }
@@ -1353,7 +1373,8 @@ Item {
     onExited: function(exitCode) {
       // The tunnel moved, or the panel closed and emptied the window, while
       // this probe was in flight: its answer belongs to neither.
-      var stale = root._pingFor !== root.primaryUuid || !root.trafficMonitoring
+      var stale = root._pingFor !== root.primaryUuid || root._pingTo !== root.pingTarget ||
+        !root.trafficMonitoring
       root._pingFor = ""
       if (stale) return
       if (exitCode === 1) {

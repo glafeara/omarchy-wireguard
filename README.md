@@ -123,7 +123,9 @@ tunneled network (the profile's DNS server if it lies inside an allowed prefix,
 else the first address of the first allowed IPv4 prefix, else a single allowed
 host; IPv4 only, and a gateway that drops ICMP shows as loss), or to an empty string to switch
 the probe off. A split tunnel that does not route the ping host shows `--`
-rather than a scary 100%. Unprivileged: Omarchy leaves ping sockets open to
+rather than a scary 100%: a fixed IPv4 host is only probed when one of the
+tunnel's allowed prefixes covers it (hostnames and IPv6 addresses are probed
+as given). Unprivileged: Omarchy leaves ping sockets open to
 all users, so nothing here needs `CAP_NET_RAW`.
 
 **Importing** asks for a name, because the interface is named after it and
